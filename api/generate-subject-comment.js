@@ -1,10 +1,6 @@
-export const config = { runtime: 'edge' };
+import { guardAiRequest, validateSubjectCommentBody } from '../lib/api-guard.js';
 
-const ALLOWED_ORIGINS = [
-  'https://magic.myreportcomments.com',
-  'https://myreportcomments.com',
-  'https://www.myreportcomments.com',
-];
+export const config = { runtime: 'edge' };
 
 const TONE_INSTRUCTIONS = {
   s: 'Professional and clear — but you sound like a person, not a document.',
@@ -47,24 +43,9 @@ function buildPrompt({ name, pronouns, grade, curriculum, term, language, tone,
 }
 
 export default async function handler(req) {
-  const origin = req.headers.get('origin') || '';
-  const allowedOrigin = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
-  const corsHeaders = {
-    'Access-Control-Allow-Origin': allowedOrigin,
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
-  };
-
-  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders });
-  if (req.method !== 'POST')    return new Response('Method not allowed', { status: 405, headers: corsHeaders });
-
-  let body;
-  try { body = await req.json(); }
-  catch {
-    return new Response(JSON.stringify({ error: 'Invalid JSON' }), {
-      status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
-  }
+  const guarded = await guardAiRequest(req, validateSubjectCommentBody);
+  if (guarded.response) return guarded.response;
+  const { body, corsHeaders } = guarded;
 
   const systemPrompt = `You are a South African school teacher writing subject-specific end-of-term commentary. You taught this learner this term — you know the topics you covered, how they engaged in class, where they struggled, what they grasped.
 
