@@ -2083,10 +2083,25 @@ async function buildCommentAI(p, overrides={}){
                            sport, excelled, effort }),
   });
 
-  if(!resp.ok) throw new Error('API error ' + resp.status);
-  const data = await resp.json();
+  let data = {};
+  try { data = await resp.json(); } catch(e) {}
+  if(!resp.ok) throw new Error(generationErrorMessage(resp.status, data));
   if(!data.comment) throw new Error('Empty response');
   return data.comment;
+}
+
+function generationErrorMessage(status, data){
+  if(status === 429) return 'Too many comments generated just now. Please wait a minute and try again.';
+  if(status === 413) return 'That request was too large. Shorten the details and try again.';
+  if(status === 403) return 'Comments can only be generated from the MyReportComments site.';
+  if(status === 400) return (data && data.error) ? data.error : 'Please check the form and try again.';
+  return 'Generation failed — please try again.';
+}
+
+function escapeHtml(text){
+  return String(text||'').replace(/[&<>"']/g, ch => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[ch]));
 }
 
 function finishBulkGenerate(){
@@ -2318,7 +2333,10 @@ async function generate(){
     saveState();
   } catch(e) {
     console.error('Generation error:', e);
-    showToast('Generation failed — please try again.');
+    const msg = (e && e.message) ? e.message : 'Generation failed — please try again.';
+    showToast(msg);
+    const outEl = document.getElementById('output-text');
+    if(outEl) outEl.innerHTML = '<span class="placeholder-text">'+escapeHtml(msg)+'</span>';
   } finally {
     if(btn){
       btn.disabled = false;
